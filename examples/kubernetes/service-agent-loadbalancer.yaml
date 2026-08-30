@@ -1,0 +1,33 @@
+# Federation agent access, method 1: LoadBalancer.
+#
+# Use one of service-agent-loadbalancer.yaml (this file) or
+# service-agent-nodeport.yaml, not both - they're two ways to expose the
+# same smoked mTLS listener (SMOKED_AGENT_ADDR in deployment.yaml) to a
+# remote smoke-agent. See this directory's README for the tradeoff.
+#
+# This is the more "normal" Kubernetes-native choice when your LoadBalancer
+# implementation (MetalLB, a cloud provider's LB, etc.) gives you a stable
+# IP your remote agent(s) can reach directly - e.g. the vantage is inside
+# your own network/VPN, or you're forwarding a port to the LB's VIP at a
+# router/firewall that lets you target an arbitrary IP.
+#
+# It did NOT work in the setup this example was extracted from: a typical
+# consumer router's port-forwarding UI only lets you pick a destination
+# from its DHCP client list, and a MetalLB (or similar ARP-announced)
+# LoadBalancer VIP never DHCPs - it simply doesn't appear as a selectable
+# target. If you hit that same limitation, use
+# service-agent-nodeport.yaml instead: it exposes the listener on each
+# real node's own DHCP'd IP, which routers of this kind CAN target.
+apiVersion: v1
+kind: Service
+metadata:
+  name: heliograph-agent
+  namespace: heliograph
+spec:
+  type: LoadBalancer
+  selector:
+    app: heliograph
+  ports:
+    - name: agent-mtls
+      port: 8443
+      targetPort: 8443

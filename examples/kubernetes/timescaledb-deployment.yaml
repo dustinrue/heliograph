@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heliograph-timescaledb
+  namespace: heliograph
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: heliograph-timescaledb
+  template:
+    metadata:
+      labels:
+        app: heliograph-timescaledb
+    spec:
+      containers:
+        - name: timescaledb
+          # Pin to a specific release (and ideally a digest) so a pod
+          # restart can't silently pull a different TimescaleDB version out
+          # from under your data. Check hub.docker.com/r/timescale/timescaledb
+          # for a current pg16 tag.
+          image: timescale/timescaledb:2.29.1-pg16
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: smoke
+            - name: POSTGRES_DB
+              value: smoke
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: heliograph-secrets
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits: {}
+          # TCP check (-h 127.0.0.1), not the default local socket: during
+          # TimescaleDB's first-run init a temporary socket-only server is up
+          # while the real TCP listener isn't yet, so a socket-based
+          # pg_isready would report healthy before smoked can actually
+          # connect. See upstream docker-compose.yml's healthcheck comment.
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "smoke", "-d", "smoke"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "smoke", "-d", "smoke"]
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: heliograph-timescaledb

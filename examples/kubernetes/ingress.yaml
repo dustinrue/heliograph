@@ -1,0 +1,30 @@
+# Example only - the dashboard and read API on :8087/port 80 (service.yaml)
+# are UNAUTHENTICATED (see the README's Container image / Docker Compose
+# sections), so however you expose the `heliograph` Service, put real access
+# control in front of it: your ingress controller's own auth annotations, an
+# OAuth/SSO-aware proxy, a Cloudflare Access application in front of a
+# tunnel, HTTP Basic Auth, or simply keep it off any public-facing
+# ingressClassName and reach it over a private network/VPN instead.
+#
+# ingressClassName below is a placeholder - set it to whatever ingress
+# controller you actually run (nginx, traefik, a tunnel-based controller,
+# etc.), or delete this file and expose the Service another way (a
+# LoadBalancer Service, kubectl port-forward, etc.) if you don't run one.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: heliograph
+  namespace: heliograph
+spec:
+  ingressClassName: <your-ingress-class>
+  rules:
+    - host: heliograph.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: heliograph
+                port:
+                  number: 80

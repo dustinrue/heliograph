@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: heliograph-config
+  namespace: heliograph
+data:
+  # Replaces the image's baked-in demo config (Cloudflare/Google DNS,
+  # example.com, etc. - see config.example.yaml upstream). Real monitoring
+  # targets are meant to be managed entirely via the admin UI's DB-backed
+  # target editor (SMOKED_ADMIN_PASSWORD) instead of hardcoded here - see
+  # secret.example.yaml.
+  #
+  # smoked refuses to start with zero targets defined ("config: no targets
+  # defined") - it wants at least one from YAML or the database, and the
+  # database is empty on a fresh deploy, so this keeps exactly one trivial,
+  # harmless loopback ping as permanent baseline scaffolding purely to
+  # satisfy that startup check. It queries nothing external. Add real
+  # targets via the admin UI; this placeholder can stay indefinitely or be
+  # deleted once enough real DB targets exist.
+  config.yaml: |
+    database:
+      step: 60s        # base polling interval
+      pings: 20        # samples per round
+
+    probes:
+      FPing: {}
+      TCPConnect: {}
+      DNS: {}
+      HTTP: {}
+      SSH: {}
+      IRTT: {}
+      NTP: {}
+
+    # See ../../docs/alerting.md for how alert definitions, `alerts:`
+    # attachment/inheritance, and notifier channels (log/slack/discord/
+    # email/webhook) work.
+    alerts:
+      loss:
+        type: matcher
+        matcher: CheckLoss(l=50,x=2)
+        comment: sustained packet loss
+        edgetrigger: true
+        to: [log]
+        priority: 1
+
+    targets:
+      probe: FPing
+      title: Network
+      alerts: [loss]
+      children:
+        localhost:
+          host: 127.0.0.1

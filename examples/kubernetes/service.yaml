@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: heliograph
+  namespace: heliograph
+spec:
+  selector:
+    app: heliograph
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8087

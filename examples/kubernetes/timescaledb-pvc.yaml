@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: heliograph-timescaledb
+  namespace: heliograph
+spec:
+  accessModes:
+    - ReadWriteOnce
+  # Replace with a StorageClass that exists in your cluster (or omit
+  # storageClassName entirely to use the cluster default).
+  storageClassName: <your-storage-class>
+  resources:
+    requests:
+      storage: 10Gi

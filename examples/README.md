@@ -1,8 +1,9 @@
 # Deployment examples
 
-Two ready-to-run Docker Compose stacks. Both use the prebuilt image
-`ghcr.io/seitzbg/heliograph:latest` — no clone or build required; copy a directory,
-optionally edit its `.env`, and `docker compose up -d`.
+Two ready-to-run Docker Compose stacks, plus a Kubernetes manifest example. The Compose
+stacks both use the prebuilt image `ghcr.io/seitzbg/heliograph:latest` — no clone or build
+required; copy a directory, optionally edit its `.env`, and `docker compose up -d`. See
+**[`kubernetes/`](kubernetes/)** if you're deploying to a cluster instead.
 
 | | [`standalone/`](standalone/) | [`federation/`](federation/) |
 |---|---|---|

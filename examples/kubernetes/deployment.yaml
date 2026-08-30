@@ -1,0 +1,157 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heliograph
+  namespace: heliograph
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: heliograph
+  template:
+    metadata:
+      labels:
+        app: heliograph
+    spec:
+      initContainers:
+        # Wait for TimescaleDB to be reachable before starting the collector
+        - name: wait-for-db
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z heliograph-timescaledb 5432; do
+                echo "Waiting for TimescaleDB at heliograph-timescaledb:5432..."
+                sleep 5
+              done
+      containers:
+        - name: smoked
+          image: ghcr.io/seitzbg/heliograph:latest
+          # Non-root (UID 10001, matching the image's own `adduser -u 10001`)
+          # with just enough capability for fping's ICMP probe (the image
+          # grants fping CAP_NET_RAW via a file capability at build time, but
+          # that still needs NET_RAW in the container's bounding set to take
+          # effect - see upstream docker-compose.yml `cap_add`). Drop this
+          # if you only use probes that don't need it (e.g. the pure-Go
+          # `Ping` probe instead of `FPing` - see the README's Probes table).
+          securityContext:
+            runAsUser: 10001
+            runAsNonRoot: true
+            capabilities:
+              add: ["NET_RAW"]
+          ports:
+            - containerPort: 8087
+            - containerPort: 8443
+              name: agent-mtls
+          volumeMounts:
+            # Shadows just this one file inside the image's /etc/heliograph/
+            # (which otherwise ships the demo config baked in at build time)
+            # with a target tree from the heliograph-config ConfigMap.
+            - name: config
+              mountPath: /etc/heliograph/config.yaml
+              subPath: config.yaml
+          env:
+            - name: SMOKED_CONFIG
+              value: /etc/heliograph/config.yaml
+            - name: SMOKED_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: heliograph-secrets
+                  key: SMOKED_DSN
+            - name: SMOKED_DOWNSAMPLE
+              value: "1"
+            - name: SMOKED_RESOLVE_IPS
+              value: "1"
+            # --- Federation (optional) ---
+            # smoked's own dedicated mTLS listener for remote smoke-agent
+            # vantages - entirely separate from the dashboard on :8087, and
+            # deliberately NOT proxied by an ingress/reverse proxy (mutual
+            # TLS needs the raw client certificate to reach smoked directly;
+            # any proxy terminating TLS in between would break the
+            # handshake). Reached via one of service-agent-nodeport.yaml or
+            # service-agent-loadbalancer.yaml - see this directory's README
+            # for which to pick and why, and ../../docs/federation.md for
+            # the full walkthrough. Remove both these env vars (and don't
+            # apply either service-agent-*.yaml) for a single-host, non-
+            # federated deployment.
+            - name: SMOKED_AGENT_ADDR
+              value: ":8443"
+            # The hostname/IP a remote smoke-agent will actually connect to
+            # - becomes the SAN on smoked's self-issued server certificate
+            # for this listener. Must resolve/route to wherever you exposed
+            # :8443 (see the service-agent-*.yaml comments).
+            - name: SMOKED_AGENT_HOSTNAME
+              value: "heliograph-agent.example.com"
+            # --- Admin API / Config-editing UI (optional) ---
+            # Enables the password-gated admin API + Vantages/Config-editing
+            # GUI panel (config management otherwise stays read-only/
+            # disabled - see upstream docker-compose.yml). Gate access to
+            # the dashboard itself at your ingress/reverse-proxy layer too;
+            # this is a second, app-level layer specifically for
+            # target/vantage management. Both secretKeyRefs are marked
+            # optional: true, so omitting the keys in your Secret just
+            # leaves the admin UI disabled.
+            - name: SMOKED_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: heliograph-secrets
+                  key: SMOKED_ADMIN_PASSWORD
+                  optional: true
+            # Keeps admin sessions valid across pod restarts. Optional -
+            # omitting it just means every restart logs admins out.
+            - name: SMOKED_ADMIN_SESSION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: heliograph-secrets
+                  key: SMOKED_ADMIN_SESSION_KEY
+                  optional: true
+            # --- Email alerting (optional) ---
+            # Enables the `email` notifier (alerts with `to: [email]`) via
+            # any SMTP relay reachable from the pod - in-cluster or
+            # external, authenticated or not. See ../../docs/alerting.md
+            # for the full set of SMOKED_SMTP_* variables (auth, per-notifier
+            # setup for Slack/Discord/webhook too) and how to test delivery
+            # end to end. Remove this block entirely if you don't want email
+            # alerts.
+            - name: SMOKED_SMTP_ADDR
+              value: "smtp.example.com:587"
+            - name: SMOKED_SMTP_FROM
+              value: "alerts@example.com"
+            - name: SMOKED_SMTP_TO
+              value: "you@example.com"
+            # Only needed against an internal relay with a self-signed cert
+            # - leave unset (or "0") for a relay with a real, verifiable
+            # certificate.
+            - name: SMOKED_SMTP_INSECURE
+              value: "0"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits: {}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8087
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8087
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
+      volumes:
+        - name: config
+          configMap:
+            name: heliograph-config
+      # Lets the native Ping probe send ICMP via an unprivileged datagram
+      # socket (no capability needed) - the socket's GID must fall in this
+      # range. 10001 is smoked's UID/GID. See upstream docker-compose.yml.
+      securityContext:
+        sysctls:
+          - name: net.ipv4.ping_group_range
+            value: "0 10001"

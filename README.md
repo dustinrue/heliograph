@@ -185,7 +185,10 @@ see [Federation deployment](#federation-deployment-reverse-proxy).
 
 Prefer a ready-made, copyable stack? [`examples/`](examples/) has two: **[`standalone/`](examples/standalone/)**
 (collector + TimescaleDB, the common single-host case) and **[`federation/`](examples/federation/)**
-(adds the Caddy reverse proxy for remote vantages) — each with its own `.env.example`.
+(adds the Caddy reverse proxy for remote vantages) — each with its own `.env.example`. Running on
+Kubernetes instead? **[`kubernetes/`](examples/kubernetes/)** has an example set of plain manifests
+(collector + dedicated TimescaleDB, optional federation agent access, optional email/Slack/Discord
+alerting) extracted from a real deployment.
 
 ### TimescaleDB (dev + integration test)
 

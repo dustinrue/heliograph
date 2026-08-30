@@ -1,0 +1,34 @@
+# Federation agent access, method 2: NodePort.
+#
+# Use one of service-agent-nodeport.yaml (this file) or
+# service-agent-loadbalancer.yaml, not both - they're two ways to expose
+# the same smoked mTLS listener (SMOKED_AGENT_ADDR in deployment.yaml) to a
+# remote smoke-agent. See this directory's README for the tradeoff.
+#
+# Reach for this one when a LoadBalancer VIP isn't a usable port-forward
+# target - the case this example was extracted from: a consumer router
+# whose port-forwarding UI only accepts a destination from its DHCP client
+# list, which a MetalLB/ARP-announced LoadBalancer VIP never appears in.
+# A NodePort instead exposes the listener on every real node's own
+# (DHCP'd, router-visible) IP - kube-proxy forwards to wherever the pod
+# actually is, so the router rule keeps working even if the pod is
+# rescheduled to a different node.
+#
+# nodePort is pinned to a fixed value (rather than left to auto-assign) so
+# the router rule stays stable across any Service recreation. Router side:
+# forward your desired external port (e.g. 8443) -> <a node's IP>:30843 -
+# pick a consistently-up node (e.g. a control-plane node) as the target.
+apiVersion: v1
+kind: Service
+metadata:
+  name: heliograph-agent
+  namespace: heliograph
+spec:
+  type: NodePort
+  selector:
+    app: heliograph
+  ports:
+    - name: agent-mtls
+      port: 8443
+      targetPort: 8443
+      nodePort: 30843
